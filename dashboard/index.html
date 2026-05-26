@@ -1,0 +1,883 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Indian Stock Monitor — NMDC & Tata Steel</title>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+  <style>
+    :root {
+      --bg: #0a0e17;
+      --surface: #111827;
+      --surface2: #1a2234;
+      --border: #1f2d42;
+      --accent: #00d4aa;
+      --accent2: #3b82f6;
+      --buy: #10b981;
+      --sell: #ef4444;
+      --hold: #f59e0b;
+      --text: #e2e8f0;
+      --text2: #94a3b8;
+      --text3: #64748b;
+      --font: 'JetBrains Mono', 'Fira Code', 'Courier New', monospace;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: var(--font);
+      font-size: 13px;
+      min-height: 100vh;
+    }
+
+    /* ── Layout ── */
+    .header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 14px 24px;
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+      position: sticky; top: 0; z-index: 100;
+    }
+    .header-logo {
+      display: flex; align-items: center; gap: 10px;
+    }
+    .header-logo .dot {
+      width: 10px; height: 10px;
+      background: var(--accent);
+      border-radius: 50%;
+      animation: pulse 2s infinite;
+    }
+    @keyframes pulse {
+      0%,100% { opacity: 1; }
+      50% { opacity: 0.3; }
+    }
+    .header h1 { font-size: 14px; font-weight: 700; letter-spacing: 2px; color: var(--accent); }
+    .header-time { color: var(--text3); font-size: 11px; }
+
+    .nav { display: flex; gap: 4px; }
+    .nav button {
+      background: none; border: 1px solid var(--border);
+      color: var(--text2); padding: 5px 12px; border-radius: 4px;
+      cursor: pointer; font-family: var(--font); font-size: 11px;
+      letter-spacing: 1px;
+      transition: all 0.15s;
+    }
+    .nav button:hover, .nav button.active {
+      border-color: var(--accent); color: var(--accent);
+      background: rgba(0,212,170,0.08);
+    }
+
+    .main { padding: 20px 24px; max-width: 1400px; margin: 0 auto; }
+
+    .page { display: none; }
+    .page.active { display: block; }
+
+    /* ── Grid ── */
+    .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+    .grid-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; }
+    .grid-4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; }
+
+    /* ── Cards ── */
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 16px;
+    }
+    .card-title {
+      font-size: 10px;
+      font-weight: 700;
+      letter-spacing: 2px;
+      color: var(--text3);
+      margin-bottom: 12px;
+      text-transform: uppercase;
+    }
+
+    /* ── Signal Badge ── */
+    .signal {
+      display: inline-flex; align-items: center; gap: 6px;
+      padding: 4px 10px; border-radius: 4px;
+      font-weight: 700; font-size: 12px; letter-spacing: 1px;
+    }
+    .signal.BUY { background: rgba(16,185,129,0.15); color: var(--buy); border: 1px solid rgba(16,185,129,0.3); }
+    .signal.SELL { background: rgba(239,68,68,0.15); color: var(--sell); border: 1px solid rgba(239,68,68,0.3); }
+    .signal.HOLD { background: rgba(245,158,11,0.15); color: var(--hold); border: 1px solid rgba(245,158,11,0.3); }
+
+    /* ── Stock Card ── */
+    .stock-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 20px;
+      cursor: pointer;
+      transition: border-color 0.2s;
+    }
+    .stock-card:hover { border-color: var(--accent2); }
+    .stock-card.selected { border-color: var(--accent); }
+
+    .stock-name { font-size: 15px; font-weight: 700; margin-bottom: 4px; }
+    .stock-ticker { font-size: 11px; color: var(--text3); margin-bottom: 12px; }
+    .stock-price { font-size: 24px; font-weight: 700; }
+    .stock-change { font-size: 12px; margin-top: 2px; }
+    .stock-change.pos { color: var(--buy); }
+    .stock-change.neg { color: var(--sell); }
+
+    /* ── Indicators Grid ── */
+    .ind-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 8px;
+      margin-top: 12px;
+    }
+    .ind-item {
+      background: var(--surface2);
+      border-radius: 6px;
+      padding: 8px 10px;
+    }
+    .ind-label { font-size: 10px; color: var(--text3); letter-spacing: 1px; }
+    .ind-value { font-size: 14px; font-weight: 700; margin-top: 2px; }
+    .ind-value.bull { color: var(--buy); }
+    .ind-value.bear { color: var(--sell); }
+    .ind-value.neutral { color: var(--text); }
+
+    /* ── Trade Setup ── */
+    .trade-levels {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+    }
+    .level-item {
+      background: var(--surface2);
+      border-radius: 6px;
+      padding: 10px 12px;
+    }
+    .level-label { font-size: 10px; color: var(--text3); letter-spacing: 1px; }
+    .level-price { font-size: 16px; font-weight: 700; margin-top: 2px; }
+    .level-price.entry { color: var(--accent2); }
+    .level-price.stop { color: var(--sell); }
+    .level-price.t1 { color: var(--hold); }
+    .level-price.t2 { color: var(--buy); }
+
+    /* ── Confidence Bar ── */
+    .conf-bar-wrap {
+      height: 6px; background: var(--border);
+      border-radius: 3px; overflow: hidden; margin-top: 6px;
+    }
+    .conf-bar-fill {
+      height: 100%;
+      border-radius: 3px;
+      transition: width 0.5s ease;
+    }
+    .conf-bar-fill.BUY { background: var(--buy); }
+    .conf-bar-fill.SELL { background: var(--sell); }
+    .conf-bar-fill.HOLD { background: var(--hold); }
+
+    /* ── Chart container ── */
+    .chart-wrap {
+      position: relative;
+      height: 300px;
+      margin-top: 12px;
+    }
+    .chart-wrap-sm {
+      position: relative;
+      height: 120px;
+      margin-top: 8px;
+    }
+
+    /* ── Trend badges ── */
+    .trend-badges { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 8px; }
+    .trend-badge {
+      font-size: 10px;
+      padding: 3px 8px;
+      border-radius: 3px;
+      letter-spacing: 1px;
+    }
+    .trend-badge.up { background: rgba(16,185,129,0.15); color: var(--buy); }
+    .trend-badge.down { background: rgba(239,68,68,0.15); color: var(--sell); }
+    .trend-badge.side { background: rgba(245,158,11,0.15); color: var(--hold); }
+
+    /* ── S/R levels ── */
+    .sr-row {
+      display: flex; justify-content: space-between; align-items: center;
+      padding: 6px 0;
+      border-bottom: 1px solid var(--border);
+      font-size: 12px;
+    }
+    .sr-row:last-child { border-bottom: none; }
+    .sr-type { color: var(--text3); font-size: 10px; letter-spacing: 1px; }
+    .sr-price { font-weight: 700; }
+    .sr-strength { font-size: 10px; color: var(--text3); }
+
+    /* ── AI box ── */
+    .ai-box {
+      background: rgba(59,130,246,0.08);
+      border: 1px solid rgba(59,130,246,0.2);
+      border-radius: 6px;
+      padding: 12px;
+      margin-top: 12px;
+    }
+    .ai-box .ai-label {
+      font-size: 10px; color: var(--accent2);
+      letter-spacing: 2px; margin-bottom: 8px;
+    }
+    .ai-box p { color: var(--text2); line-height: 1.6; font-size: 12px; }
+    .ai-risks { margin-top: 8px; }
+    .ai-risk {
+      display: inline-block; margin: 2px;
+      background: rgba(239,68,68,0.1);
+      color: #fca5a5;
+      font-size: 10px;
+      padding: 2px 7px;
+      border-radius: 3px;
+    }
+
+    /* ── Portfolio table ── */
+    table { width: 100%; border-collapse: collapse; }
+    th {
+      font-size: 10px; letter-spacing: 1px; color: var(--text3);
+      padding: 8px 10px; text-align: left;
+      border-bottom: 1px solid var(--border);
+    }
+    td {
+      padding: 10px 10px; font-size: 12px;
+      border-bottom: 1px solid var(--border);
+    }
+    tr:last-child td { border-bottom: none; }
+    tr:hover td { background: rgba(255,255,255,0.02); }
+    .td-pos { color: var(--buy); }
+    .td-neg { color: var(--sell); }
+
+    /* ── Loading ── */
+    .loading {
+      display: flex; align-items: center; justify-content: center;
+      gap: 8px; color: var(--text3); padding: 40px;
+    }
+    .spinner {
+      width: 16px; height: 16px;
+      border: 2px solid var(--border);
+      border-top-color: var(--accent);
+      border-radius: 50%;
+      animation: spin 0.8s linear infinite;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    /* ── Regime pill ── */
+    .regime-pill {
+      display: inline-block;
+      font-size: 11px;
+      padding: 4px 10px;
+      border-radius: 100px;
+      background: rgba(0,212,170,0.1);
+      border: 1px solid rgba(0,212,170,0.2);
+      color: var(--accent);
+      margin-top: 8px;
+    }
+
+    /* ── Backtest stats ── */
+    .bt-stats {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 10px;
+      margin-top: 12px;
+    }
+    .bt-stat {
+      background: var(--surface2);
+      border-radius: 6px;
+      padding: 10px 12px;
+    }
+    .bt-stat .label { font-size: 10px; color: var(--text3); letter-spacing: 1px; }
+    .bt-stat .value { font-size: 18px; font-weight: 700; margin-top: 4px; }
+
+    .refresh-btn {
+      background: none;
+      border: 1px solid var(--border);
+      color: var(--text2);
+      padding: 5px 12px;
+      border-radius: 4px;
+      cursor: pointer;
+      font-family: var(--font);
+      font-size: 11px;
+      transition: all 0.15s;
+    }
+    .refresh-btn:hover { border-color: var(--accent); color: var(--accent); }
+
+    .section-header {
+      display: flex; justify-content: space-between; align-items: center;
+      margin-bottom: 16px;
+    }
+    .section-title {
+      font-size: 10px; letter-spacing: 3px;
+      color: var(--text3); font-weight: 700;
+    }
+
+    .rr-badge {
+      font-size: 12px; font-weight: 700;
+      color: var(--accent);
+      background: rgba(0,212,170,0.1);
+      border: 1px solid rgba(0,212,170,0.2);
+      padding: 3px 8px; border-radius: 4px;
+    }
+
+    @media (max-width: 768px) {
+      .grid-2, .grid-3, .grid-4 { grid-template-columns: 1fr; }
+      .bt-stats { grid-template-columns: repeat(2,1fr); }
+      .ind-grid { grid-template-columns: repeat(2,1fr); }
+    }
+  </style>
+</head>
+<body>
+
+<header class="header">
+  <div class="header-logo">
+    <div class="dot"></div>
+    <h1>INDIAN STOCK MONITOR</h1>
+  </div>
+  <nav class="nav">
+    <button class="active" onclick="showPage('dashboard')">DASHBOARD</button>
+    <button onclick="showPage('analysis')">ANALYSIS</button>
+    <button onclick="showPage('portfolio')">PORTFOLIO</button>
+    <button onclick="showPage('backtest')">BACKTEST</button>
+  </nav>
+  <div class="header-time" id="clock">--:--:-- IST</div>
+</header>
+
+<main class="main">
+
+  <!-- ══ DASHBOARD PAGE ══ -->
+  <div class="page active" id="page-dashboard">
+    <div class="section-header">
+      <span class="section-title">LIVE SIGNALS</span>
+      <button class="refresh-btn" onclick="loadAllSignals()">↻ REFRESH</button>
+    </div>
+    <div id="signals-container" class="grid-2">
+      <div class="loading"><div class="spinner"></div> Loading signals...</div>
+    </div>
+
+    <div style="margin-top: 24px;">
+      <div class="section-header">
+        <span class="section-title">PRICE CHARTS</span>
+        <select id="chart-ticker" onchange="loadChart()" style="background:var(--surface2);border:1px solid var(--border);color:var(--text);padding:4px 8px;border-radius:4px;font-family:var(--font);font-size:11px;">
+          <option value="NMDC.NS">NMDC.NS</option>
+          <option value="TATASTEEL.NS">TATASTEEL.NS</option>
+        </select>
+      </div>
+      <div class="card">
+        <div class="chart-wrap"><canvas id="price-chart"></canvas></div>
+        <div class="chart-wrap-sm"><canvas id="rsi-chart"></canvas></div>
+        <div class="chart-wrap-sm"><canvas id="volume-chart"></canvas></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ══ ANALYSIS PAGE ══ -->
+  <div class="page" id="page-analysis">
+    <div class="section-header">
+      <span class="section-title">DEEP ANALYSIS</span>
+      <div style="display:flex;gap:8px;">
+        <select id="analysis-ticker" style="background:var(--surface2);border:1px solid var(--border);color:var(--text);padding:5px 10px;border-radius:4px;font-family:var(--font);font-size:11px;">
+          <option value="NMDC.NS">NMDC Ltd</option>
+          <option value="TATASTEEL.NS">Tata Steel Ltd</option>
+        </select>
+        <button class="refresh-btn" onclick="loadAnalysis()">ANALYZE</button>
+      </div>
+    </div>
+    <div id="analysis-container">
+      <div class="loading"><div class="spinner"></div> Select a stock and click ANALYZE</div>
+    </div>
+  </div>
+
+  <!-- ══ PORTFOLIO PAGE ══ -->
+  <div class="page" id="page-portfolio">
+    <div class="section-header">
+      <span class="section-title">PORTFOLIO TRACKER</span>
+      <button class="refresh-btn" onclick="loadPortfolio()">↻ REFRESH</button>
+    </div>
+    <div id="portfolio-container">
+      <div class="loading"><div class="spinner"></div> Loading portfolio...</div>
+    </div>
+  </div>
+
+  <!-- ══ BACKTEST PAGE ══ -->
+  <div class="page" id="page-backtest">
+    <div class="section-header">
+      <span class="section-title">BACKTEST RESULTS</span>
+      <div style="display:flex;gap:8px;">
+        <select id="bt-ticker" style="background:var(--surface2);border:1px solid var(--border);color:var(--text);padding:5px 10px;border-radius:4px;font-family:var(--font);font-size:11px;">
+          <option value="NMDC.NS">NMDC Ltd</option>
+          <option value="TATASTEEL.NS">Tata Steel Ltd</option>
+        </select>
+        <select id="bt-days" style="background:var(--surface2);border:1px solid var(--border);color:var(--text);padding:5px 10px;border-radius:4px;font-family:var(--font);font-size:11px;">
+          <option value="365">1 Year</option>
+          <option value="730">2 Years</option>
+          <option value="1095">3 Years</option>
+        </select>
+        <button class="refresh-btn" onclick="runBacktest()">▶ RUN</button>
+      </div>
+    </div>
+    <div id="backtest-container">
+      <div style="padding:40px; text-align:center; color:var(--text3);">Select a stock and click RUN to start backtesting. This may take 30–60 seconds.</div>
+    </div>
+  </div>
+
+</main>
+
+<script>
+const API = 'http://localhost:5000/api';
+let priceChart = null, rsiChart = null, volChart = null;
+
+// ── Clock ──────────────────────────────────────────────────────
+function updateClock() {
+  const now = new Date();
+  const ist = new Date(now.toLocaleString('en-US', { timeZone: 'Asia/Kolkata' }));
+  document.getElementById('clock').textContent =
+    ist.toTimeString().slice(0, 8) + ' IST';
+}
+setInterval(updateClock, 1000);
+updateClock();
+
+// ── Navigation ─────────────────────────────────────────────────
+function showPage(name) {
+  document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
+  document.querySelectorAll('.nav button').forEach(b => b.classList.remove('active'));
+  document.getElementById('page-' + name).classList.add('active');
+  event.target.classList.add('active');
+
+  if (name === 'dashboard') { loadAllSignals(); loadChart(); }
+  if (name === 'portfolio') loadPortfolio();
+}
+
+// ── Format helpers ─────────────────────────────────────────────
+const fmt = (n, d=2) => n != null ? Number(n).toLocaleString('en-IN', {minimumFractionDigits:d, maximumFractionDigits:d}) : '—';
+const fmtPct = n => n != null ? (n >= 0 ? '+' : '') + Number(n).toFixed(2) + '%' : '—';
+const colorClass = (n, inv=false) => {
+  if (n == null) return '';
+  const pos = n >= 0;
+  return inv ? (pos ? 'bear' : 'bull') : (pos ? 'bull' : 'bear');
+};
+
+// ── ALL SIGNALS ────────────────────────────────────────────────
+async function loadAllSignals() {
+  const c = document.getElementById('signals-container');
+  c.innerHTML = '<div class="loading"><div class="spinner"></div> Fetching signals...</div>';
+  try {
+    const r = await fetch(`${API}/signals`);
+    const data = await r.json();
+    c.innerHTML = data.signals.map(s => renderSignalCard(s)).join('');
+  } catch(e) {
+    c.innerHTML = `<div style="color:var(--sell);padding:20px;">API Error: ${e.message}<br><small>Make sure api/app.py is running</small></div>`;
+  }
+}
+
+function renderSignalCard(s) {
+  if (s.error) return `<div class="card"><p style="color:var(--sell)">${s.ticker}: ${s.error}</p></div>`;
+  const chg = s.change_pct || 0;
+  const chgClass = chg >= 0 ? 'pos' : 'neg';
+  const ind = s.indicators || {};
+  const ts = s.trade_setup;
+  const conf = Math.round((s.confidence || 0) * 100);
+
+  return `
+  <div class="stock-card" onclick="selectStock('${s.ticker}')">
+    <div style="display:flex;justify-content:space-between;align-items:flex-start;">
+      <div>
+        <div class="stock-name">${s.name || s.ticker}</div>
+        <div class="stock-ticker">${s.ticker}</div>
+      </div>
+      <div class="signal ${s.signal}">${s.signal}</div>
+    </div>
+    <div class="stock-price">₹${fmt(s.price)}</div>
+    <div class="stock-change ${chgClass}">${fmtPct(chg)} today</div>
+
+    <div style="margin-top:10px;">
+      <div style="display:flex;justify-content:space-between;font-size:11px;color:var(--text3);">
+        <span>Confidence</span><span>${conf}%</span>
+      </div>
+      <div class="conf-bar-wrap">
+        <div class="conf-bar-fill ${s.signal}" style="width:${conf}%"></div>
+      </div>
+    </div>
+
+    <div class="ind-grid">
+      <div class="ind-item">
+        <div class="ind-label">RSI</div>
+        <div class="ind-value ${ind.rsi < 30 ? 'bull' : ind.rsi > 70 ? 'bear' : 'neutral'}">${ind.rsi?.toFixed(1) || '—'}</div>
+      </div>
+      <div class="ind-item">
+        <div class="ind-label">ADX</div>
+        <div class="ind-value neutral">${ind.adx?.toFixed(1) || '—'}</div>
+      </div>
+      <div class="ind-item">
+        <div class="ind-label">VOL RATIO</div>
+        <div class="ind-value ${(ind.volume_ratio||1) > 1.5 ? 'bull' : 'neutral'}">${ind.volume_ratio?.toFixed(1) || '—'}x</div>
+      </div>
+    </div>
+
+    ${s.regime ? `<div class="regime-pill">${s.regime.label}</div>` : ''}
+
+    ${ts ? `
+    <div style="margin-top:12px;padding-top:12px;border-top:1px solid var(--border);">
+      <div style="font-size:10px;color:var(--text3);letter-spacing:1px;margin-bottom:8px;">TRADE SETUP</div>
+      <div style="display:grid;grid-template-columns:1fr 1fr 1fr 1fr;gap:6px;font-size:11px;">
+        <div><div style="color:var(--text3)">ENTRY</div><div style="color:var(--accent2);font-weight:700">₹${fmt(ts.entry)}</div></div>
+        <div><div style="color:var(--text3)">STOP</div><div style="color:var(--sell);font-weight:700">₹${fmt(ts.stop_loss)}</div></div>
+        <div><div style="color:var(--text3)">TARGET</div><div style="color:var(--buy);font-weight:700">₹${fmt(ts.target_2)}</div></div>
+        <div><div style="color:var(--text3)">R/R</div><div class="rr-badge">1:${ts.rr_ratio?.toFixed(1)}</div></div>
+      </div>
+    </div>` : ''}
+
+    ${s.ai?.reasoning ? `
+    <div class="ai-box">
+      <div class="ai-label">🤖 AI REASONING</div>
+      <p>${s.ai.reasoning}</p>
+    </div>` : ''}
+  </div>`;
+}
+
+function selectStock(ticker) {
+  document.getElementById('chart-ticker').value = ticker;
+  loadChart();
+}
+
+// ── CHART ──────────────────────────────────────────────────────
+async function loadChart() {
+  const ticker = document.getElementById('chart-ticker').value;
+  try {
+    const r = await fetch(`${API}/chart/${ticker}?days=90`);
+    const data = await r.json();
+    if (data.error) return;
+    renderCharts(data.candles, ticker);
+  } catch(e) {
+    console.error('Chart error:', e);
+  }
+}
+
+function renderCharts(candles, ticker) {
+  const labels = candles.map(c => c.time);
+  const closes = candles.map(c => c.close);
+  const ema20 = candles.map(c => c.ema20 || null);
+  const ema50 = candles.map(c => c.ema50 || null);
+  const ema200 = candles.map(c => c.ema200 || null);
+  const rsi = candles.map(c => c.rsi);
+  const volumes = candles.map(c => c.volume);
+  const volMa = candles.map(c => c.volume_ma || null);
+
+  const chartDefaults = {
+    responsive: true, maintainAspectRatio: false,
+    plugins: { legend: { display: true, labels: { color: '#64748b', font: { size: 10 } } } },
+    scales: {
+      x: { ticks: { color: '#475569', maxTicksLimit: 8, font: { size: 10 } }, grid: { color: '#1f2d42' } },
+      y: { ticks: { color: '#475569', font: { size: 10 } }, grid: { color: '#1f2d42' } },
+    }
+  };
+
+  // Price chart
+  if (priceChart) priceChart.destroy();
+  priceChart = new Chart(document.getElementById('price-chart'), {
+    type: 'line',
+    data: {
+      labels,
+      datasets: [
+        { label: `${ticker} Close`, data: closes, borderColor: '#e2e8f0', borderWidth: 1.5, pointRadius: 0, tension: 0.1 },
+        { label: 'EMA20', data: ema20, borderColor: '#00d4aa', borderWidth: 1.5, pointRadius: 0, tension: 0.1 },
+        { label: 'EMA50', data: ema50, borderColor: '#3b82f6', borderWidth: 1.5, pointRadius: 0, tension: 0.1 },
+        { label: 'EMA200', data: ema200, borderColor: '#f59e0b', borderWidth: 1.5, pointRadius: 0, tension: 0.1 },
+      ]
+    },
+    options: { ...chartDefaults }
+  });
+
+  // RSI chart
+  if (rsiChart) rsiChart.destroy();
+  rsiChart = new Chart(document.getElementById('rsi-chart'), {
+    type: 'line',
+    data: {
+      labels,
+      datasets: [
+        { label: 'RSI', data: rsi, borderColor: '#a78bfa', borderWidth: 1.5, pointRadius: 0, tension: 0.1 },
+        { label: 'OB(70)', data: Array(labels.length).fill(70), borderColor: 'rgba(239,68,68,0.4)', borderWidth: 1, pointRadius: 0, borderDash: [4,4] },
+        { label: 'OS(30)', data: Array(labels.length).fill(30), borderColor: 'rgba(16,185,129,0.4)', borderWidth: 1, pointRadius: 0, borderDash: [4,4] },
+      ]
+    },
+    options: { ...chartDefaults, scales: { ...chartDefaults.scales, y: { ...chartDefaults.scales.y, min: 0, max: 100 } } }
+  });
+
+  // Volume chart
+  if (volChart) volChart.destroy();
+  volChart = new Chart(document.getElementById('volume-chart'), {
+    type: 'bar',
+    data: {
+      labels,
+      datasets: [
+        { label: 'Volume', data: volumes, backgroundColor: 'rgba(59,130,246,0.4)', borderWidth: 0 },
+        { label: 'Vol MA', data: volMa, type: 'line', borderColor: '#f59e0b', borderWidth: 1.5, pointRadius: 0 },
+      ]
+    },
+    options: { ...chartDefaults }
+  });
+}
+
+// ── ANALYSIS ────────────────────────────────────────────────────
+async function loadAnalysis() {
+  const ticker = document.getElementById('analysis-ticker').value;
+  const c = document.getElementById('analysis-container');
+  c.innerHTML = '<div class="loading"><div class="spinner"></div> Analyzing...</div>';
+  try {
+    const r = await fetch(`${API}/analyze/${ticker}`);
+    const s = await r.json();
+    if (s.error) { c.innerHTML = `<div style="color:var(--sell);padding:20px;">${s.error}</div>`; return; }
+    c.innerHTML = renderAnalysis(s);
+  } catch(e) {
+    c.innerHTML = `<div style="color:var(--sell);padding:20px;">Error: ${e.message}</div>`;
+  }
+}
+
+function renderAnalysis(s) {
+  const ind = s.indicators || {};
+  const sr = s.sr_data || {};
+  const trend = s.trend || {};
+  const ts = s.trade_setup;
+  const ai = s.ai || {};
+  const conf = Math.round((s.confidence || 0) * 100);
+
+  const trendBadge = t => `<span class="trend-badge ${t === 'uptrend' ? 'up' : t === 'downtrend' ? 'down' : 'side'}">${t.toUpperCase()}</span>`;
+
+  const supports = (sr.supports || []).slice(0, 3).map(l =>
+    `<div class="sr-row"><span class="sr-type">SUPPORT</span><span class="sr-price" style="color:var(--buy)">₹${fmt(l.level)}</span><span class="sr-strength">${l.strength} touches</span></div>`
+  ).join('');
+
+  const resistances = (sr.resistances || []).slice(0, 3).map(l =>
+    `<div class="sr-row"><span class="sr-type">RESIST</span><span class="sr-price" style="color:var(--sell)">₹${fmt(l.level)}</span><span class="sr-strength">${l.strength} touches</span></div>`
+  ).join('');
+
+  const reasons = (s.signal_reasons || []).slice(0, 6).map(r =>
+    `<div style="font-size:11px;color:var(--text2);padding:4px 0;border-bottom:1px solid var(--border)">${r}</div>`
+  ).join('');
+
+  return `
+  <div style="margin-bottom:16px;display:flex;align-items:center;gap:12px;flex-wrap:wrap;">
+    <div>
+      <div style="font-size:20px;font-weight:700">${s.name}</div>
+      <div style="color:var(--text3);font-size:11px">${s.ticker} · ${s.timestamp}</div>
+    </div>
+    <div class="signal ${s.signal}" style="font-size:14px;padding:6px 14px">${s.signal}</div>
+    <div style="font-size:24px;font-weight:700">₹${fmt(s.price)}</div>
+    ${s.regime ? `<div class="regime-pill">${s.regime.label}</div>` : ''}
+  </div>
+
+  <div class="grid-2" style="margin-bottom:16px;">
+    <!-- Indicators -->
+    <div class="card">
+      <div class="card-title">INDICATORS</div>
+      <div class="ind-grid">
+        ${[
+          ['RSI', ind.rsi?.toFixed(1), ind.rsi < 30 ? 'bull' : ind.rsi > 70 ? 'bear' : 'neutral'],
+          ['EMA 20', '₹' + fmt(ind.ema_20), ind.close > ind.ema_20 ? 'bull' : 'bear'],
+          ['EMA 50', '₹' + fmt(ind.ema_50), ind.close > ind.ema_50 ? 'bull' : 'bear'],
+          ['EMA 200', '₹' + fmt(ind.ema_200), ind.close > ind.ema_200 ? 'bull' : 'bear'],
+          ['ADX', ind.adx?.toFixed(1), ind.adx > 25 ? 'bull' : 'neutral'],
+          ['ATR', '₹' + fmt(ind.atr), 'neutral'],
+          ['MACD', ind.macd?.toFixed(4), ind.macd > 0 ? 'bull' : 'bear'],
+          ['Vol Ratio', ind.volume_ratio?.toFixed(2) + 'x', ind.volume_ratio > 1.5 ? 'bull' : 'neutral'],
+          ['BB %B', ind.bb_pctb?.toFixed(3), ind.bb_pctb < 0.2 ? 'bull' : ind.bb_pctb > 0.8 ? 'bear' : 'neutral'],
+        ].map(([label, val, cls]) => `
+          <div class="ind-item">
+            <div class="ind-label">${label}</div>
+            <div class="ind-value ${cls}">${val || '—'}</div>
+          </div>`).join('')}
+      </div>
+    </div>
+
+    <!-- S/R Levels -->
+    <div class="card">
+      <div class="card-title">SUPPORT & RESISTANCE</div>
+      ${resistances}
+      <div style="padding:6px 0;text-align:center;font-size:10px;color:var(--text3)">── CURRENT PRICE ₹${fmt(s.price)} ──</div>
+      ${supports}
+
+      <div style="margin-top:12px;">
+        <div class="card-title">TREND ANALYSIS</div>
+        <div class="trend-badges">
+          ${trendBadge(trend.short_term || 'unknown')}
+          ${trendBadge(trend.medium_term || 'unknown')}
+          ${trendBadge(trend.long_term || 'unknown')}
+          <span class="trend-badge side">${(trend.regime || 'unknown').replace(/_/g, ' ').toUpperCase()}</span>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  ${ts ? `
+  <div class="card" style="margin-bottom:16px;">
+    <div class="card-title">TRADE SETUP · ${ts.direction} · ₹${ts.capital?.toLocaleString('en-IN')} CAPITAL · ${ts.quantity} SHARES</div>
+    <div class="trade-levels">
+      <div class="level-item"><div class="level-label">ENTRY</div><div class="level-price entry">₹${fmt(ts.entry)}</div></div>
+      <div class="level-item"><div class="level-label">STOP LOSS (-${ts.stop_loss_pct?.toFixed(1)}%)</div><div class="level-price stop">₹${fmt(ts.stop_loss)}</div></div>
+      <div class="level-item"><div class="level-label">TARGET 1 (+${ts.target_1_pct?.toFixed(1)}%)</div><div class="level-price t1">₹${fmt(ts.target_1)}</div></div>
+      <div class="level-item"><div class="level-label">TARGET 2</div><div class="level-price t2">₹${fmt(ts.target_2)}</div></div>
+    </div>
+    <div style="display:flex;gap:12px;margin-top:12px;flex-wrap:wrap;">
+      <div style="background:var(--surface2);border-radius:6px;padding:8px 14px;">
+        <div style="font-size:10px;color:var(--text3)">RISK / REWARD</div>
+        <div style="font-size:18px;font-weight:700;color:var(--accent)">1 : ${ts.rr_ratio?.toFixed(1)}</div>
+      </div>
+      <div style="background:var(--surface2);border-radius:6px;padding:8px 14px;">
+        <div style="font-size:10px;color:var(--text3)">MAX RISK</div>
+        <div style="font-size:18px;font-weight:700;color:var(--sell)">₹${ts.risk_amount?.toLocaleString('en-IN')}</div>
+      </div>
+      <div style="background:var(--surface2);border-radius:6px;padding:8px 14px;">
+        <div style="font-size:10px;color:var(--text3)">CAPITAL REQUIRED</div>
+        <div style="font-size:18px;font-weight:700;color:var(--accent2)">₹${ts.capital_required?.toLocaleString('en-IN')}</div>
+      </div>
+    </div>
+  </div>` : ''}
+
+  <div class="grid-2">
+    <!-- Signal Reasons -->
+    <div class="card">
+      <div class="card-title">SIGNAL REASONS</div>
+      ${reasons || '<div style="color:var(--text3)">No reasons generated</div>'}
+    </div>
+
+    <!-- AI Reasoning -->
+    <div class="card">
+      <div class="card-title">AI ANALYSIS</div>
+      ${ai.reasoning ? `
+      <p style="font-size:12px;color:var(--text2);line-height:1.7">${ai.reasoning}</p>
+      <div style="margin-top:10px;font-size:11px;color:var(--accent)">RECOMMENDATION</div>
+      <p style="font-size:12px;color:var(--text2);margin-top:4px">${ai.recommendation}</p>
+      <div style="margin-top:10px;">
+        ${(ai.risks || []).map(r => `<span class="ai-risk">${r}</span>`).join('')}
+      </div>` : '<div style="color:var(--text3)">AI reasoning unavailable (set ANTHROPIC_API_KEY)</div>'}
+    </div>
+  </div>`;
+}
+
+// ── PORTFOLIO ──────────────────────────────────────────────────
+async function loadPortfolio() {
+  const c = document.getElementById('portfolio-container');
+  c.innerHTML = '<div class="loading"><div class="spinner"></div> Loading...</div>';
+  try {
+    const r = await fetch(`${API}/portfolio`);
+    const data = await r.json();
+    c.innerHTML = renderPortfolio(data);
+  } catch(e) {
+    c.innerHTML = `<div style="color:var(--sell);padding:20px;">Error: ${e.message}</div>`;
+  }
+}
+
+function renderPortfolio(data) {
+  const positions = data.positions || [];
+  const pnlClass = data.total_pnl >= 0 ? 'td-pos' : 'td-neg';
+
+  return `
+  <div class="grid-4" style="margin-bottom:20px;">
+    ${[
+      ['OPEN POSITIONS', data.open_positions, ''],
+      ['REALIZED P&L', '₹' + fmt(data.realized_pnl), data.realized_pnl >= 0 ? 'td-pos' : 'td-neg'],
+      ['UNREALIZED P&L', '₹' + fmt(data.unrealized_pnl), data.unrealized_pnl >= 0 ? 'td-pos' : 'td-neg'],
+      ['WIN RATE', data.win_rate + '%', ''],
+    ].map(([label, val, cls]) => `
+      <div class="card">
+        <div class="card-title">${label}</div>
+        <div style="font-size:24px;font-weight:700" class="${cls}">${val}</div>
+      </div>`).join('')}
+  </div>
+
+  <div class="card">
+    <div class="card-title">OPEN POSITIONS</div>
+    ${positions.length === 0 ? '<div style="color:var(--text3);padding:20px;text-align:center;">No open positions</div>' : `
+    <table>
+      <thead><tr>
+        <th>STOCK</th><th>DIR</th><th>ENTRY</th><th>CURRENT</th><th>QTY</th>
+        <th>UNREALIZED</th><th>R/R</th><th>STOP</th><th>TARGET</th>
+      </tr></thead>
+      <tbody>
+        ${positions.map(p => `
+        <tr>
+          <td>${p.name}</td>
+          <td><span class="signal ${p.direction}" style="font-size:10px;padding:2px 7px">${p.direction}</span></td>
+          <td>₹${fmt(p.entry)}</td>
+          <td>₹${fmt(p.current)}</td>
+          <td>${p.qty}</td>
+          <td class="${p.unrealized >= 0 ? 'td-pos' : 'td-neg'}">₹${fmt(p.unrealized)} (${fmtPct(p.unrealized_pct)})</td>
+          <td style="color:var(--accent)">${p.current_rr?.toFixed(1)}R</td>
+          <td style="color:var(--sell)">₹${fmt(p.stop)}</td>
+          <td style="color:var(--buy)">₹${fmt(p.t2)}</td>
+        </tr>`).join('')}
+      </tbody>
+    </table>`}
+  </div>`;
+}
+
+// ── BACKTEST ────────────────────────────────────────────────────
+async function runBacktest() {
+  const ticker = document.getElementById('bt-ticker').value;
+  const days = document.getElementById('bt-days').value;
+  const c = document.getElementById('backtest-container');
+  c.innerHTML = '<div class="loading"><div class="spinner"></div> Running backtest (this may take 30–60s)...</div>';
+  try {
+    const r = await fetch(`${API}/backtest/${ticker}?days=${days}`);
+    const data = await r.json();
+    if (data.error) { c.innerHTML = `<div style="color:var(--sell);padding:20px;">${data.error}</div>`; return; }
+    c.innerHTML = renderBacktest(data, ticker);
+  } catch(e) {
+    c.innerHTML = `<div style="color:var(--sell);padding:20px;">Error: ${e.message}</div>`;
+  }
+}
+
+function renderBacktest(d, ticker) {
+  const retClass = parseFloat(d.total_return) >= 0 ? 'td-pos' : 'td-neg';
+  return `
+  <div style="margin-bottom:8px;color:var(--text3);font-size:11px">${d.period}</div>
+  <div class="bt-stats">
+    ${[
+      ['TOTAL RETURN', d.total_return, retClass],
+      ['WIN RATE', d.win_rate, ''],
+      ['SHARPE RATIO', d.sharpe_ratio, parseFloat(d.sharpe_ratio) > 1 ? 'td-pos' : ''],
+      ['MAX DRAWDOWN', d.max_drawdown, 'td-neg'],
+      ['TOTAL TRADES', d.total_trades, ''],
+      ['PROFIT FACTOR', d.profit_factor, parseFloat(d.profit_factor) > 1.5 ? 'td-pos' : ''],
+      ['AVG WIN', '₹' + fmt(d.avg_win), 'td-pos'],
+      ['AVG LOSS', '₹' + fmt(d.avg_loss), 'td-neg'],
+    ].map(([label, val, cls]) => `
+      <div class="bt-stat">
+        <div class="label">${label}</div>
+        <div class="value ${cls}">${val}</div>
+      </div>`).join('')}
+  </div>
+
+  <div class="card" style="margin-top:16px;">
+    <div class="card-title">PERFORMANCE ASSESSMENT</div>
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:8px;">
+      <div>
+        <div style="font-size:11px;color:var(--text3);margin-bottom:4px">BEST TRADE</div>
+        <div style="font-size:18px;font-weight:700;color:var(--buy)">₹${fmt(d.best_trade)}</div>
+      </div>
+      <div>
+        <div style="font-size:11px;color:var(--text3);margin-bottom:4px">WORST TRADE</div>
+        <div style="font-size:18px;font-weight:700;color:var(--sell)">₹${fmt(d.worst_trade)}</div>
+      </div>
+      <div>
+        <div style="font-size:11px;color:var(--text3);margin-bottom:4px">AVG HOLD PERIOD</div>
+        <div style="font-size:18px;font-weight:700">${d.avg_bars_held} bars</div>
+      </div>
+      <div>
+        <div style="font-size:11px;color:var(--text3);margin-bottom:4px">CAPITAL GROWTH</div>
+        <div style="font-size:18px;font-weight:700">₹${fmt(d.initial_capital)} → ₹${fmt(d.final_capital)}</div>
+      </div>
+    </div>
+  </div>`;
+}
+
+// ── Init ────────────────────────────────────────────────────────
+window.onload = () => {
+  loadAllSignals();
+  loadChart();
+  setInterval(loadAllSignals, 5 * 60 * 1000); // auto-refresh every 5 min
+};
+</script>
+</body>
+</html>

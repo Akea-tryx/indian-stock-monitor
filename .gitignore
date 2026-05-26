@@ -1,0 +1,66 @@
+# ─────────────────────────────────────────────
+#  Indian Stock Monitor — .gitignore
+# ─────────────────────────────────────────────
+
+# ── Secrets (NEVER commit these) ─────────────
+.env
+*.env
+.env.local
+.env.production
+
+# ── Python ────────────────────────────────────
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+*.egg
+*.egg-info/
+dist/
+build/
+.eggs/
+.Python
+pip-wheel-metadata/
+*.pyo
+
+# ── Virtual environments ──────────────────────
+venv/
+env/
+ENV/
+.venv/
+.env/
+
+# ── Logs (generated at runtime) ──────────────
+logs/*.log
+logs/portfolio.json
+
+# But keep the logs directory itself
+!logs/.gitkeep
+
+# ── IDE & OS ──────────────────────────────────
+.idea/
+.vscode/
+*.swp
+*.swo
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# ── Jupyter ───────────────────────────────────
+.ipynb_checkpoints/
+*.ipynb
+
+# ── Testing & Coverage ────────────────────────
+.pytest_cache/
+.coverage
+htmlcov/
+.tox/
+
+# ── Data cache (yfinance downloads) ──────────
+*.pkl
+*.feather
+*.parquet
+data/cache/
+
+# ── Compiled / distribution ───────────────────
+*.manifest
+*.spec
